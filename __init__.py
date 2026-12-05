@@ -1,0 +1,114 @@
+"""kanban-board-context — surface the ACTIVE Kanban board in non-worker session prompts.
+
+Why this exists: kanban tool calls resolve their board independently of any
+project knowledge (explicit board arg -> env pins -> current-board pointer ->
+default), but nothing in a normal profile session's system prompt says which
+board that currently is. The default profile's routing rules then require a
+`hermes project show` / `boards list` round-trip before every create. This
+section makes the resolution result visible (frozen at session start, which
+matches the session-scoped resolution semantics).
+
+Scope:
+- Registered via ctx.register_system_prompt_section (position after_memory,
+  the only plugin anchor) — zero core changes, cache-safe freeze semantics.
+- Dispatcher-owned workers are skipped: they carry HERMES_KANBAN_TASK, their
+  board is pinned by the spawn env and described by the core KANBAN_GUIDANCE
+  block, and a duplicate/stale section here would only add noise.
+- Resolution mirrors the USER-facing chain (no explicit board arg in a section
+  render; worker/delegation fences don't apply since workers are skipped):
+  HERMES_KANBAN_BOARD -> HERMES_KANBAN_DB (slug from /boards/<slug>/ path) ->
+  <hermes_home>/kanban/current -> default.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+from pathlib import Path
+from typing import Any, Mapping, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+SECTION_ID = "kanban-board-context"
+_MAX_CHARS = 900
+_BOARD_DIR_RE = re.compile(r"/boards/([^/]+)/")
+
+
+def _hermes_home() -> Path:
+    try:
+        from hermes_constants import get_hermes_home
+        return Path(get_hermes_home())
+    except Exception:
+        return Path.home() / ".hermes"
+
+
+def _project_binding_for_cwd(cwd: str) -> Optional[Tuple[str, Optional[str]]]:
+    """(project slug, bound board or None) for the project owning *cwd*.
+
+    Walks up from cwd (a `.worktrees/<id>` path resolves to its repo) and
+    matches each ancestor against projects_db primary paths. Returns None when
+    no project owns the cwd or projects_db is unreachable — the section then
+    simply omits the project line."""
+    if not cwd:
+        return None
+    try:
+        from hermes_cli import projects_db
+        with projects_db.connect_closing() as conn:
+            p = Path(cwd).resolve()
+            while str(p.parent) != str(p):
+                proj = projects_db.find_by_primary_path(conn, str(p))
+                if proj is not None:
+                    return proj.slug, (getattr(proj, "board_slug", "") or None)
+                p = p.parent
+    except Exception:
+        return None
+    return None
+
+
+def resolve_active_board() -> Tuple[str, str]:
+    """Return (slug, source_label) for this session's effective board."""
+    env_pin = os.environ.get("HERMES_KANBAN_BOARD", "").strip()
+    if env_pin:
+        return env_pin, "env HERMES_KANBAN_BOARD"
+    db_pin = os.environ.get("HERMES_KANBAN_DB", "").strip()
+    if db_pin:
+        m = _BOARD_DIR_RE.search(db_pin)
+        if m:
+            return m.group(1), f"env HERMES_KANBAN_DB, path {db_pin}"
+        return "default", f"env HERMES_KANBAN_DB, legacy path {db_pin}"
+    cur = _hermes_home() / "kanban" / "current"
+    try:
+        slug = cur.read_text(encoding="utf-8").strip()
+        if slug:
+            return slug, f"current-board pointer ({cur})"
+    except OSError:
+        pass
+    return "default", "fallback: no pin, no current pointer"
+
+
+def render(session_info: Mapping[str, Any]) -> str:
+    # Workers: skip entirely (see module docstring). An empty render is skipped
+    # by core with a debug-level note; it never lands in the prompt.
+    if os.environ.get("HERMES_KANBAN_TASK", "").strip():
+        return ""
+    slug, source = resolve_active_board()
+    parts = [f"Active Kanban board: `{slug}` (resolved from {source})."]
+    binding = _project_binding_for_cwd(str((session_info or {}).get("cwd") or ""))
+    if binding is not None:
+        proj_slug, bound = binding
+        if bound:
+            parts.append(f"Session cwd belongs to project `{proj_slug}`, bound board: `{bound}`.")
+        else:
+            parts.append(f"Session cwd belongs to project `{proj_slug}`, which has NO bound board.")
+    parts.append(
+        "Passing `project=` does not select a board — board resolution ignores "
+        "it. Use `board=` explicitly to target a bound board; omitting it lands "
+        "on the ambient pointer above, regardless of which project the card is "
+        "for."
+    )
+    return " ".join(parts)
+
+
+def register(ctx) -> None:
+    ctx.register_system_prompt_section(SECTION_ID, render, max_chars=_MAX_CHARS)
+    logger.debug("kanban-board-context: registered system prompt section")

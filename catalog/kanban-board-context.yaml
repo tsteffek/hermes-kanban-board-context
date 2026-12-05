@@ -1,0 +1,39 @@
+# Catalog entry for the PR to NousResearch/hermes-agent at
+# plugin-catalog/kanban-board-context.yaml. Do not ship this file inside the
+# plugin repo's loadable tree in a way that breaks validation — a YAML file at
+# the root does not affect the loader; it lives under catalog/ for reference
+# until the PR is opened.
+#
+# BEFORE OPENING THE PR:
+#   - set repo to the pushed public repository URL (TODO: confirm owner:
+#     tsteffek vs willbohn on GitHub)
+#   - set sha to the full 40-hex commit of the pinned push
+name: kanban-board-context
+repo: https://github.com/tsteffek/hermes-kanban-board-context
+sha: "0000000000000000000000000000000000000000"
+description: >-
+  Injects the active Kanban board (slug plus where it resolved from — env pin,
+  current-board pointer, or default fallback) into non-worker session prompts
+  via register_system_prompt_section, plus the project owning the session cwd
+  and its bound board, so profile sessions stop guessing their board.
+  Dispatcher-owned workers are skipped. No config, no tools, no network, no
+  credentials, no self-updater. Disclosure — reads only local state: the
+  HERMES_KANBAN_BOARD / HERMES_KANBAN_DB / HERMES_KANBAN_TASK env vars, the
+  ~/.hermes/kanban/current pointer file, and a read-only hermes_cli.projects_db
+  lookup (disclosed validate warning, see known_issues); nothing is written or
+  sent anywhere.
+maintainer: tsteffek
+tier: community
+category: general
+requires_hermes: ">=0.23.1"
+version: "0.1.0"
+docs_url: https://github.com/tsteffek/hermes-kanban-board-context#readme
+platforms: []
+known_issues:
+  - "hermes plugins validate warns on the hermes_cli.projects_db import (rule 9: undocumented core module). The call is read-only, wrapped in try/except, and only adds the project line; with projects_db unreachable the section still renders. A ctx.* seam for project bindings would replace it."
+  - "The section is frozen at session start (the anchor's documented semantics); switching boards mid-session does not update an already-started session."
+capabilities:
+  provides_tools: []
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []

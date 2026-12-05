@@ -1,0 +1,12 @@
+name: kanban-board-context
+label: Kanban Board Context
+kind: standalone
+version: 0.1.0
+requires_hermes: ">=0.23.1"
+author: tsteffek
+homepage: https://github.com/tsteffek/hermes-kanban-board-context
+description: >-
+  Injects the active Kanban board (slug + resolution source) into non-worker
+  session prompts via register_system_prompt_section, so profile sessions know
+  which board their kanban tool calls resolve to without a lookup round-trip.
+  Skips dispatcher-owned workers (core KANBAN_GUIDANCE already pins their board).
