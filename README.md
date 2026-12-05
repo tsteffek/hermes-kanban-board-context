@@ -45,8 +45,23 @@ hermes plugins install kanban-board-context
 
 ## Configuration
 
-None. The plugin has no `config_schema`, no env vars to set, and stores
-nothing — it reads existing state and renders a prompt section.
+All toggles live in the plugin's settings (`config_schema` in `plugin.yaml`,
+read at render time so a change applies to the next session start without a
+gateway restart):
+
+| Key | Default | Controls |
+|---|---|---|
+| `include_board` | `true` | the "Active Kanban board: … (resolved from …)" line |
+| `include_project` | `true` | the "Session cwd belongs to project …" line (turning it off also skips the `projects_db` lookup entirely) |
+| `include_hint` | `true` | the "Passing `project=` does not select a board …" hint |
+
+```bash
+hermes plugins config kanban-board-context
+# or in config.yaml under plugins.entries.kanban-board-context.settings:
+#   include_board: false
+```
+
+Nothing else is configurable; the plugin stores nothing.
 
 ## Disclosures (catalog rule 13)
 

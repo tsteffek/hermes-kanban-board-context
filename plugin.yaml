@@ -1,10 +1,23 @@
 name: kanban-board-context
 label: Kanban Board Context
 kind: standalone
-version: 0.1.0
+version: 0.2.0
 requires_hermes: ">=0.23.1"
 author: tsteffek
 homepage: https://github.com/tsteffek/hermes-kanban-board-context
+config_schema:
+  include_board:
+    type: bool
+    default: true
+    description: "Include the active-board line."
+  include_project:
+    type: bool
+    default: true
+    description: "Include the project-owning-cwd line (skips the projects_db lookup entirely when off)."
+  include_hint:
+    type: bool
+    default: true
+    description: "Include the project-doesn't-select-a-board hint."
 description: >-
   Injects the active Kanban board (slug + resolution source) into non-worker
   session prompts via register_system_prompt_section, so profile sessions know

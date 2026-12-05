@@ -9,6 +9,12 @@ Guidelines: docs `developer-guide/plugins/catalog-submission` (mirrors
 
 - [x] Plugin loads; `hermes plugins validate .` passes on Hermes v0.23.6
       (run from a checkout, no `--install-deps` needed — no Python deps).
+- [x] `config_schema` (include_board / include_project / include_hint, all
+      bool default true) validates "shape valid"; probe unaffected; all flag
+      combinations smoke-tested. Note: the static private-import warning is
+      NOT removed by the flags or the try/except — the lint walks the whole
+      AST (guarded imports and literal `importlib.import_module` strings are
+      still seen), so the disclosure stands regardless.
 - [x] `requires_hermes: ">=0.23.1"` verified against hermes-agent history
       (`register_system_prompt_section` absent at `v0.23.0`; first stable tag
       containing its introduction commit is v0.23.1; current release 0.23.6).
@@ -59,7 +65,9 @@ Guidelines: docs `developer-guide/plugins/catalog-submission` (mirrors
 > board. Dispatcher-owned workers (HERMES_KANBAN_TASK set) are skipped.
 >
 > **Surfaces used:** Python agent plugin only (no desktop, no dashboard, no
-> tools, no middleware, no commands). One system prompt section.
+> tools, no middleware, no commands). One system prompt section with three
+> boolean settings (include_board / include_project / include_hint, default
+> on) read through ctx.get_config.
 >
 > **Disclosures (rule 13):**
 > - No network calls, no shell commands, no background processes, no

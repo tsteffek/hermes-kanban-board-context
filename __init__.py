@@ -18,6 +18,14 @@ Scope:
   render; worker/delegation fences don't apply since workers are skipped):
   HERMES_KANBAN_BOARD -> HERMES_KANBAN_DB (slug from /boards/<slug>/ path) ->
   <hermes_home>/kanban/current -> default.
+
+Section toggles (config_schema, read at render time via ctx.get_config so a
+settings change takes effect on the next session start):
+- include_board (bool, default true): the active-board line.
+- include_project (bool, default true): the project-owning-cwd line. The
+  projects_db lookup is skipped entirely when off; when on it stays guarded by
+  a try/except so a missing/unreachable projects_db just omits the line.
+- include_hint (bool, default true): the project-doesn't-select-a-board hint.
 """
 from __future__ import annotations
 
@@ -32,6 +40,26 @@ logger = logging.getLogger(__name__)
 SECTION_ID = "kanban-board-context"
 _MAX_CHARS = 900
 _BOARD_DIR_RE = re.compile(r"/boards/([^/]+)/")
+
+DEFAULT_FLAGS = {
+    "include_board": True,
+    "include_project": True,
+    "include_hint": True,
+}
+
+
+def _flags(ctx) -> dict:
+    """Resolve section toggles from plugin settings, falling back to defaults.
+    Read at render time (not register time) so a settings change applies to
+    sessions started after it without a gateway restart."""
+    flags = {}
+    for key, default in DEFAULT_FLAGS.items():
+        try:
+            value = ctx.get_config(key, default)
+        except Exception:
+            value = default
+        flags[key] = default if value is None else bool(value)
+    return flags
 
 
 def _hermes_home() -> Path:
@@ -86,29 +114,36 @@ def resolve_active_board() -> Tuple[str, str]:
     return "default", "fallback: no pin, no current pointer"
 
 
-def render(session_info: Mapping[str, Any]) -> str:
+def render(session_info: Mapping[str, Any], ctx) -> str:
     # Workers: skip entirely (see module docstring). An empty render is skipped
     # by core with a debug-level note; it never lands in the prompt.
     if os.environ.get("HERMES_KANBAN_TASK", "").strip():
         return ""
-    slug, source = resolve_active_board()
-    parts = [f"Active Kanban board: `{slug}` (resolved from {source})."]
-    binding = _project_binding_for_cwd(str((session_info or {}).get("cwd") or ""))
-    if binding is not None:
-        proj_slug, bound = binding
-        if bound:
-            parts.append(f"Session cwd belongs to project `{proj_slug}`, bound board: `{bound}`.")
-        else:
-            parts.append(f"Session cwd belongs to project `{proj_slug}`, which has NO bound board.")
-    parts.append(
-        "Passing `project=` does not select a board — board resolution ignores "
-        "it. Use `board=` explicitly to target a bound board; omitting it lands "
-        "on the ambient pointer above, regardless of which project the card is "
-        "for."
-    )
+    flags = _flags(ctx)
+    parts = []
+    if flags["include_board"]:
+        slug, source = resolve_active_board()
+        parts.append(f"Active Kanban board: `{slug}` (resolved from {source}).")
+    if flags["include_project"]:
+        binding = _project_binding_for_cwd(str((session_info or {}).get("cwd") or ""))
+        if binding is not None:
+            proj_slug, bound = binding
+            if bound:
+                parts.append(f"Session cwd belongs to project `{proj_slug}`, bound board: `{bound}`.")
+            else:
+                parts.append(f"Session cwd belongs to project `{proj_slug}`, which has NO bound board.")
+    if flags["include_hint"]:
+        parts.append(
+            "Passing `project=` does not select a board — board resolution ignores "
+            "it. Use `board=` explicitly to target a bound board; omitting it falls "
+            "through the ambient resolution chain (env pin → current-board pointer → "
+            "default)."
+        )
     return " ".join(parts)
 
 
 def register(ctx) -> None:
-    ctx.register_system_prompt_section(SECTION_ID, render, max_chars=_MAX_CHARS)
+    ctx.register_system_prompt_section(
+        SECTION_ID, lambda session_info: render(session_info, ctx), max_chars=_MAX_CHARS
+    )
     logger.debug("kanban-board-context: registered system prompt section")
