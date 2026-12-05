@@ -9,15 +9,18 @@ config_schema:
   include_board:
     type: bool
     default: true
-    description: "Include the active-board line."
+    label: Include active-board line
+    description: "Show the 'Active Kanban board: ... (resolved from ...)' line."
   include_project:
     type: bool
     default: true
-    description: "Include the project-owning-cwd line (skips the projects_db lookup entirely when off)."
+    label: Include project-owning-cwd line
+    description: "Show the 'Session cwd belongs to project ...' line (also skips the projects_db lookup when off)."
   include_hint:
     type: bool
     default: true
-    description: "Include the project-doesn't-select-a-board hint."
+    label: Include routing hint
+    description: "Show the 'Passing project= does not select a board ...' hint."
 description: >-
   Injects the active Kanban board (slug + resolution source) into non-worker
   session prompts via register_system_prompt_section, so profile sessions know
