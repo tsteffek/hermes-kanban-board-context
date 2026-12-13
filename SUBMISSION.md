@@ -21,9 +21,9 @@ Guidelines: docs `developer-guide/plugins/catalog-submission` (mirrors
 - [x] Capabilities block matches the validator's probe (all empty —
       `register_system_prompt_section` registers no tool/hook/middleware/env).
 - [x] Rule-by-rule pass (below).
-- [ ] **Push this repo to a public GitHub repository** (owner TBD: tsteffek
-      vs willbohn — fix `repo`/`homepage`/`docs_url` accordingly).
-- [ ] Fill the entry's `sha` with the full 40-hex commit of that push.
+- [x] Pushed to public GitHub: https://github.com/tsteffek/hermes-kanban-board-context
+      (public, owner tsteffek — matches gh auth account).
+- [x] Entry `sha` filled: 0b6bae08a566a7c2b601930246c194d49f6437fa.
 - [ ] Open the PR against NousResearch/hermes-agent with ONLY
       `plugin-catalog/kanban-board-context.yaml` added.
 - [ ] Wait for catalog CI green, then maintainer review.

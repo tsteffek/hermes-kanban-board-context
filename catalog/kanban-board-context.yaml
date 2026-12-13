@@ -1,16 +1,9 @@
 # Catalog entry for the PR to NousResearch/hermes-agent at
-# plugin-catalog/kanban-board-context.yaml. Do not ship this file inside the
-# plugin repo's loadable tree in a way that breaks validation — a YAML file at
-# the root does not affect the loader; it lives under catalog/ for reference
-# until the PR is opened.
-#
-# BEFORE OPENING THE PR:
-#   - set repo to the pushed public repository URL (TODO: confirm owner:
-#     tsteffek vs willbohn on GitHub)
-#   - set sha to the full 40-hex commit of the pinned push
+# plugin-catalog/kanban-board-context.yaml. Kept here for reference; the PR
+# ships this file (without this header comment) to the hermes-agent repo.
 name: kanban-board-context
 repo: https://github.com/tsteffek/hermes-kanban-board-context
-sha: "0000000000000000000000000000000000000000"
+sha: "0b6bae08a566a7c2b601930246c194d49f6437fa"
 description: >-
   Injects the active Kanban board (slug plus where it resolved from — env pin,
   current-board pointer, or default fallback), the project owning the session
