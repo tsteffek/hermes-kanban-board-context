@@ -14,10 +14,12 @@ Scope:
 - Dispatcher-owned workers are skipped: they carry HERMES_KANBAN_TASK, their
   board is pinned by the spawn env and described by the core KANBAN_GUIDANCE
   block, and a duplicate/stale section here would only add noise.
-- Resolution mirrors the USER-facing chain (no explicit board arg in a section
-  render; worker/delegation fences don't apply since workers are skipped):
-  HERMES_KANBAN_BOARD -> HERMES_KANBAN_DB (slug from /boards/<slug>/ path) ->
-  <hermes_home>/kanban/current -> default.
+- Resolution mirrors core's get_current_board(): HERMES_KANBAN_HOME else
+  get_default_hermes_root() as the shared Kanban root (NOT the active profile
+  home), then HERMES_KANBAN_BOARD -> HERMES_KANBAN_DB (slug from
+  /boards/<slug>/ path) -> <root>/kanban/current -> default, with the same
+  validation core applies (slug shape, board existence, archived-tombstone
+  check on env candidates); a failed candidate falls through.
 
 Section toggles (config_schema, read at render time via ctx.get_config so a
 settings change takes effect on the next session start):
@@ -29,6 +31,7 @@ settings change takes effect on the next session start):
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -40,6 +43,8 @@ logger = logging.getLogger(__name__)
 SECTION_ID = "kanban-board-context"
 _MAX_CHARS = 900
 _BOARD_DIR_RE = re.compile(r"/boards/([^/]+)/")
+# Mirrors core's _BOARD_SLUG_RE (kebab-safe, no traversal/separators).
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}$")
 
 DEFAULT_FLAGS = {
     "include_board": True,
@@ -62,12 +67,51 @@ def _flags(ctx) -> dict:
     return flags
 
 
-def _hermes_home() -> Path:
+def _kanban_root() -> Path:
+    """The shared Kanban root, mirroring core's kanban_home():
+    HERMES_KANBAN_HOME else get_default_hermes_root() — deliberately NOT the
+    active profile home, which would fork the board per profile."""
+    override = os.environ.get("HERMES_KANBAN_HOME", "").strip()
+    if override:
+        return Path(override).expanduser()
     try:
-        from hermes_constants import get_hermes_home
-        return Path(get_hermes_home())
+        from hermes_constants import get_default_hermes_root
+        return Path(get_default_hermes_root())
     except Exception:
         return Path.home() / ".hermes"
+
+
+def _norm_slug(candidate: Any) -> Optional[str]:
+    """Lowercase + strip; None when empty or malformed (mirrors core's
+    _normalize_board_slug without the raise — malformed falls through)."""
+    s = str(candidate).strip().lower() if candidate is not None else ""
+    if not s:
+        return None
+    return s if _SLUG_RE.match(s) else None
+
+
+def _board_dir(root: Path, slug: str) -> Path:
+    return root / "kanban" / "boards" / slug
+
+
+def _board_exists(root: Path, slug: str) -> bool:
+    """A board has board.json on disk; default always exists (its DB is at
+    <root>/kanban.db), mirroring core's board_exists()."""
+    if slug == "default":
+        return True
+    return (_board_dir(root, slug) / "board.json").is_file()
+
+
+def _board_archived(root: Path, slug: str) -> bool:
+    """An archived board leaves a tombstone board.json with archived set.
+    Core applies this tombstone check to the env candidates only."""
+    if slug == "default":
+        return False
+    try:
+        meta = json.loads((_board_dir(root, slug) / "board.json").read_text(encoding="utf-8-sig"))
+        return bool(isinstance(meta, dict) and meta.get("archived"))
+    except (OSError, ValueError):
+        return False
 
 
 def _project_binding_for_cwd(cwd: str) -> Optional[Tuple[str, Optional[str]]]:
@@ -94,24 +138,39 @@ def _project_binding_for_cwd(cwd: str) -> Optional[Tuple[str, Optional[str]]]:
 
 
 def resolve_active_board() -> Tuple[str, str]:
-    """Return (slug, source_label) for this session's effective board."""
+    """Return (slug, source_label) for this session's effective board.
+
+    Mirrors core's get_current_board(): HERMES_KANBAN_HOME/root, env pins and
+    the pointer file are validated (slug shape, board existence, archived
+    tombstone on env candidates) and a failed candidate falls through instead
+    of being reported."""
+    root = _kanban_root()
     env_pin = os.environ.get("HERMES_KANBAN_BOARD", "").strip()
     if env_pin:
-        return env_pin, "env HERMES_KANBAN_BOARD"
+        normed = _norm_slug(env_pin)
+        if normed and _board_exists(root, normed) and not _board_archived(root, normed):
+            return normed, "env HERMES_KANBAN_BOARD"
     db_pin = os.environ.get("HERMES_KANBAN_DB", "").strip()
     if db_pin:
         m = _BOARD_DIR_RE.search(db_pin)
         if m:
-            return m.group(1), f"env HERMES_KANBAN_DB, path {db_pin}"
-        return "default", f"env HERMES_KANBAN_DB, legacy path {db_pin}"
-    cur = _hermes_home() / "kanban" / "current"
+            normed = _norm_slug(m.group(1))
+            if normed and _board_exists(root, normed) and not _board_archived(root, normed):
+                return normed, f"env HERMES_KANBAN_DB, path {db_pin}"
+        else:
+            return "default", f"env HERMES_KANBAN_DB, legacy path {db_pin}"
     try:
-        slug = cur.read_text(encoding="utf-8").strip()
-        if slug:
-            return slug, f"current-board pointer ({cur})"
+        cur = root / "kanban" / "current"
+        if cur.is_file():
+            # utf-8-sig tolerates BOM-persisted current files (as core does).
+            val = cur.read_text(encoding="utf-8-sig").strip()
+            if val:
+                normed = _norm_slug(val)
+                if normed and _board_exists(root, normed):
+                    return normed, f"current-board pointer ({cur})"
     except OSError:
         pass
-    return "default", "fallback: no pin, no current pointer"
+    return "default", "fallback: no valid pin, no valid current pointer"
 
 
 def render(session_info: Mapping[str, Any], ctx) -> str:

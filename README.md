@@ -22,15 +22,21 @@ Dispatcher-owned workers are skipped entirely: they carry `HERMES_KANBAN_TASK`,
 their board is pinned by the spawn environment, and core's `KANBAN_GUIDANCE`
 block already describes it. A duplicate/stale section would only add tokens.
 
-## Resolution chain (mirrors the user-facing order)
+## Resolution chain (mirrors core's `get_current_board()`)
 
-1. `HERMES_KANBAN_BOARD` env var
-2. `HERMES_KANBAN_DB` env var (slug extracted from a `/boards/<slug>/` path)
-3. `<hermes_home>/kanban/current` pointer file
+Root: `HERMES_KANBAN_HOME` else `get_default_hermes_root()` — the shared
+Kanban root, deliberately not the active profile home (core shares boards
+across profiles by design). Then:
+
+1. `HERMES_KANBAN_BOARD` env var (slug-validated, must exist, not archived)
+2. `HERMES_KANBAN_DB` env var (slug extracted from a `/boards/<slug>/` path,
+   same validation)
+3. `<root>/kanban/current` pointer file (slug-validated, must exist)
 4. `default`
 
-The value is frozen at session start, which matches the session-scoped
-resolution semantics of the core plugin anchor.
+A malformed or stale candidate falls through instead of being reported,
+exactly like core. The value is frozen at session start, which matches the
+session-scoped resolution semantics of the core plugin anchor.
 
 ## Install
 

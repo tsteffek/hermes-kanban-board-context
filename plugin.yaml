@@ -1,7 +1,7 @@
 name: kanban-board-context
 label: Kanban Board Context
 kind: standalone
-version: 0.2.0
+version: 0.3.0
 requires_hermes: ">=0.23.1"
 author: tsteffek
 homepage: https://github.com/tsteffek/hermes-kanban-board-context
